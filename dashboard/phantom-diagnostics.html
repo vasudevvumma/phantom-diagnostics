@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Phantom Diagnostics</title>
+<style>
+:root{
+  --bg:#0f1119;--bg2:#161a26;--bg3:#1c2030;--bg4:#232838;
+  --border:#2a3040;--border-light:#353b4e;
+  --text:#e2e4ea;--text-muted:#8890a4;--text-dim:#555d73;
+  --ok:#4ade80;--warn:#f0b429;--err:#ef6461;--bad:#b57bee;
+  --blue:#5b9cf6;--cyan:#38bdf8;--purple:#b57bee;
+  --accent:#6d1a1a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh;padding:20px}
+.shell{max-width:100%}
+h1{font-size:1.5rem;font-weight:700;letter-spacing:-0.02em;color:#fff}
+.sub{font-size:.75rem;color:var(--text-dim);margin-top:2px}
+.header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.back-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text-muted);cursor:pointer;font-size:.85rem;font-weight:500;transition:all .15s}
+.back-btn:hover{background:var(--bg3);color:#fff;border-color:var(--border-light)}
+.conn-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:.7rem;font-weight:700;border:1px solid}
+.conn-pill.live{color:var(--ok);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.06)}
+.conn-pill.off{color:var(--text-dim);border-color:var(--border)}
+.ticker{font-size:.7rem;color:var(--text-dim)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;background:var(--bg2);border-radius:12px;padding:4px;border:1px solid var(--border);margin-bottom:16px}
+.tab{flex:1;min-width:fit-content;padding:6px 12px;border-radius:8px;border:none;background:transparent;color:var(--text-dim);font-size:.85rem;font-weight:500;cursor:pointer;transition:color .15s}
+.tab:hover{color:#fff}
+.tab.active{background:var(--bg4);color:#fff}
+.panel{display:none}.panel.active{display:block}
+/* cards */
+.card{background:var(--bg2);border-radius:14px;border:1px solid var(--border);padding:16px;margin-bottom:8px;transition:border-color .15s}
+.card.ok{border-color:rgba(74,222,128,.3)}
+.card.warn{border-color:rgba(240,180,41,.35)}
+.card.error{border-color:rgba(239,100,97,.35)}
+.card.bad{border-color:rgba(181,123,238,.35)}
+.card.unknown{border-color:var(--border)}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.card-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.error{background:var(--err)}.dot.bad{background:var(--bad)}.dot.unknown{background:var(--text-dim)}
+.name{font-weight:600;color:#fff}
+.motor-id{font-size:.75rem;color:var(--text-dim)}
+.badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid}
+.badge.ok{color:var(--ok);border-color:rgba(74,222,128,.35)}
+.badge.warn{color:var(--warn);border-color:rgba(240,180,41,.35)}
+.badge.error{color:var(--err);border-color:rgba(239,100,97,.35)}
+.badge.bad{color:var(--bad);border-color:rgba(181,123,238,.35)}
+/* gauges */
+.gauges{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-around;margin-bottom:12px}
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;gap:4px}
+.gauge-label{font-size:.7rem;color:var(--text-muted)}
+.pos-block{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.pos-val{font-size:1.1rem;font-weight:700;color:#fff}
+.pos-lbl{font-size:.7rem;color:var(--text-muted)}
+/* enc tags */
+.enc-row{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--border);margin-top:4px}
+.enc-tag{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid;font-family:monospace}
+.enc-tag.ok{color:var(--ok);border-color:rgba(74,222,128,.3);background:rgba(74,222,128,.06)}
+.enc-tag.warn{color:var(--warn);border-color:rgba(240,180,41,.3);background:rgba(240,180,41,.06)}
+.enc-tag.error{color:var(--err);border-color:rgba(239,100,97,.3);background:rgba(239,100,97,.06)}
+/* joint tag */
+.joint-tag{font-size:.7rem;font-weight:700;padding:2px 6px;border-radius:4px;border:1px solid rgba(91,156,246,.35);background:rgba(91,156,246,.1);color:var(--blue);font-family:monospace}
+/* ecat state tag */
+.ecat-tag{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:4px;font-family:monospace}
+.ecat-tag.OP{color:var(--ok);background:rgba(74,222,128,.1)}
+.ecat-tag.SAFEOP{color:var(--warn);background:rgba(240,180,41,.1)}
+.ecat-tag.PREOP,.ecat-tag.INIT,.ecat-tag.BOOT,.ecat-tag.OFFLINE,.ecat-tag.DISCONNECTED{color:var(--err);background:rgba(239,100,97,.1)}
+/* controller state */
+.ctrl-state{font-size:.75rem;font-weight:700;padding:4px 12px;border-radius:999px;border:1px solid;font-family:monospace;letter-spacing:.04em}
+.ctrl-state.STANDING{color:var(--ok);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.08)}
+.ctrl-state.STAND_PREP{color:var(--cyan);border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)}
+.ctrl-state.WALKING{color:var(--cyan);border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.08)}
+.ctrl-state.CALIBRATION{color:var(--warn);border-color:rgba(240,180,41,.35);background:rgba(240,180,41,.08)}
+.ctrl-state.EXTERNAL{color:var(--purple);border-color:rgba(181,123,238,.35);background:rgba(181,123,238,.08)}
+.ctrl-state.DO_NOTHING_BEHAVIOR{color:var(--text-muted);border-color:var(--border);background:var(--bg3)}
+.ctrl-state.UNKNOWN{color:var(--err);border-color:rgba(239,100,97,.35);background:rgba(239,100,97,.06)}
+.ctrl-state.offline{color:var(--text-dim);border-color:var(--border);background:var(--bg2)}
+/* section */
+.section{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:8px}
+.section-header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:var(--bg3);cursor:pointer;user-select:none;transition:background .15s}
+.section-header:hover{background:var(--bg4)}
+.section-title{font-size:.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.1em}
+.section-title.centered{width:100%;text-align:center}
+.section-chevron{font-size:.7rem;color:var(--text-dim)}
+.section-body{padding:12px;display:none}
+.section-body.open{display:block}
+/* two col */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:600px){.two-col{grid-template-columns:1fr}}
+/* overview */
+.status-banner{border-radius:14px;border:1px solid;padding:20px 24px;display:flex;align-items:center;gap:16px;margin-bottom:16px;background:var(--bg2)}
+.status-banner.ok{border-color:rgba(74,222,128,.3)}
+.status-banner.warn{border-color:rgba(240,180,41,.3)}
+.status-banner.error{border-color:rgba(239,100,97,.3)}
+.status-banner.off{border-color:var(--border)}
+.status-dot-lg{width:16px;height:16px;border-radius:50%;flex-shrink:0}
+.status-dot-lg.ok{background:var(--ok)}.status-dot-lg.warn{background:var(--warn)}.status-dot-lg.error{background:var(--err)}.status-dot-lg.off{background:var(--text-dim)}
+.status-text{font-size:1.4rem;font-weight:700}
+.status-text.ok{color:var(--ok)}.status-text.warn{color:var(--warn)}.status-text.error{color:var(--err)}.status-text.off{color:var(--text-dim)}
+.status-sub{font-size:.8rem;color:var(--text-muted);margin-top:2px}
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:16px}
+@media(min-width:600px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:14px}
+.stat-label{font-size:.7rem;color:var(--text-muted);margin-bottom:4px}
+.stat-value{font-size:1.2rem;font-weight:700;color:#fff}
+.stat-sub{font-size:.7rem;color:var(--text-dim);margin-top:2px}
+.issues-title{font-size:.85rem;font-weight:600;color:var(--text-muted);margin-bottom:8px}
+.issue-row{display:flex;align-items:center;gap:10px;border-radius:12px;border:1px solid;padding:10px 14px;margin-bottom:6px}
+.issue-row.ok{border-color:rgba(74,222,128,.25)}.issue-row.warn{border-color:rgba(240,180,41,.25)}.issue-row.error{border-color:rgba(239,100,97,.25)}.issue-row.bad{border-color:rgba(181,123,238,.25)}
+.issue-label{font-size:.8rem;font-weight:600}
+.issue-label.ok{color:var(--ok)}.issue-label.warn{color:var(--warn)}.issue-label.error{color:var(--err)}.issue-label.bad{color:var(--bad)}
+.issue-msg{font-size:.72rem;color:var(--text-dim)}
+/* ecat diagnostics */
+.ecat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-bottom:12px}
+.ecat-card{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:12px}
+.ecat-card.alert{border-color:rgba(239,100,97,.35)}
+.ecat-card.warn{border-color:rgba(240,180,41,.35)}
+.ecat-lbl{font-size:.68rem;color:var(--text-muted);margin-bottom:4px}
+.ecat-val{font-size:1.2rem;font-weight:700;font-family:monospace}
+.ecat-val.ok{color:var(--ok)}.ecat-val.alert{color:var(--err)}.ecat-val.warn{color:var(--warn)}.ecat-val.default{color:#fff}
+/* slave table */
+.tbl-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+thead th{background:var(--bg3);padding:8px 10px;text-align:left;font-size:.65rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;border-bottom:1px solid var(--border)}
+tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+tbody tr:hover{background:var(--bg3)}
+td{padding:7px 10px;white-space:nowrap;vertical-align:middle}
+td.mono{font-family:monospace;color:var(--text-muted)}
+td.num{font-family:monospace;text-align:right;color:#bcc3d4}
+/* heatmap */
+.heatmap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.heat-card{border-radius:12px;border:1px solid;padding:10px 12px;background:var(--bg2)}
+.heat-card.tok{border-color:rgba(74,222,128,.25)}
+.heat-card.twarn{border-color:rgba(240,180,41,.3);background:rgba(240,180,41,.04)}
+.heat-card.terror{border-color:rgba(239,100,97,.35);background:rgba(239,100,97,.04)}
+.heat-card.tbad{border-color:rgba(181,123,238,.35);background:rgba(181,123,238,.04)}
+.heat-card.toff{border-color:var(--border);opacity:.5}
+.heat-name{font-size:.68rem;color:var(--text-muted);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heat-val{font-size:1.1rem;font-weight:700}
+.heat-val.tok{color:var(--ok)}.heat-val.twarn{color:var(--warn)}.heat-val.terror{color:var(--err)}.heat-val.tbad{color:var(--bad)}.heat-val.toff{color:var(--text-dim)}
+.heat-bar-bg{height:3px;background:var(--bg4);border-radius:2px;margin-top:5px}
+.heat-bar{height:3px;border-radius:2px;transition:width .4s ease}
+/* ── Fleet view ── */
+.fleet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.robot-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;cursor:pointer;transition:all .2s}
+.robot-card:hover{background:var(--bg3);border-color:var(--border-light)}
+.robot-card.ok{border-color:rgba(74,222,128,.3)}
+.robot-card.warn{border-color:rgba(240,180,41,.3)}
+.robot-card.error{border-color:rgba(239,100,97,.3)}
+.robot-card.off{border-color:var(--border);opacity:.6}
+.robot-name{font-size:1.1rem;font-weight:700;color:#fff}
+.robot-host{font-size:.75rem;color:var(--text-dim);font-family:monospace}
+.robot-stats{display:flex;gap:16px;margin-top:12px;flex-wrap:wrap}
+.robot-stat{text-align:center}
+.robot-stat .val{font-size:1rem;font-weight:700;font-family:monospace}
+.robot-stat .lbl{font-size:.6rem;color:var(--text-dim);text-transform:uppercase}
+.add-robot{border:2px dashed var(--border);border-radius:14px;padding:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;min-height:140px;transition:border-color .2s}
+.add-robot:hover{border-color:var(--border-light)}
+.add-robot span{color:var(--text-dim);font-size:.9rem}
+/* add robot modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,17,25,.85);display:flex;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(4px)}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:360px;max-width:90vw}
+.modal h2{font-size:1rem;font-weight:600;margin-bottom:16px;color:#fff}
+.modal input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:#fff;padding:8px 12px;font-size:.9rem;margin-bottom:12px;outline:none;transition:border-color .15s}
+.modal input:focus{border-color:var(--blue)}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end}
+.modal-btns button{padding:6px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text-muted);cursor:pointer;font-size:.85rem;transition:all .15s}
+.modal-btns button:hover{background:var(--bg4);color:#fff}
+.modal-btns button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.modal-btns button.primary:hover{background:#8a2222}
+.modal-btns button.danger{color:var(--err);border-color:rgba(239,100,97,.3)}
+.modal-btns button.danger:hover{background:rgba(239,100,97,.08)}
+/* command controls */
+.cmd-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cmd-btn{padding:6px 16px;border-radius:8px;border:1px solid;font-size:.8rem;font-weight:600;cursor:pointer;transition:all .15s}
+.cmd-btn.start{color:var(--ok);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.06)}
+.cmd-btn.start:hover{background:rgba(74,222,128,.15)}
+.cmd-btn.stop{color:var(--err);border-color:rgba(239,100,97,.35);background:rgba(239,100,97,.06)}
+.cmd-btn.stop:hover{background:rgba(239,100,97,.15)}
+.cmd-btn.enable{color:var(--blue);border-color:rgba(91,156,246,.35);background:rgba(91,156,246,.06)}
+.cmd-btn.enable:hover{background:rgba(91,156,246,.15)}
+.cmd-btn:disabled{opacity:.4;cursor:not-allowed}
+.cmd-feedback{font-size:.75rem;padding:4px 10px;border-radius:6px;animation:cmdFade 3s forwards}
+.cmd-feedback.ok{color:var(--ok);background:rgba(74,222,128,.08)}
+.cmd-feedback.err{color:var(--err);background:rgba(239,100,97,.08)}
+@keyframes cmdFade{0%,70%{opacity:1}100%{opacity:0}}
+/* toggle switch */
+.toggle-wrap{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--text-muted)}
+.toggle{position:relative;width:36px;height:20px;border-radius:10px;background:var(--bg4);cursor:pointer;transition:background .2s;border:none;padding:0}
+.toggle.on{background:rgba(239,100,97,.4)}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-dim);transition:transform .2s,background .2s}
+.toggle.on::after{transform:translateX(16px);background:var(--err)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div id="app"></div>
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────
+const POLL_MS = 800;
+const MD_HISTORY_SIZE = 10;
+
+const ACTUATOR_META = {
+  neck_yaw:{name:"Neck Yaw",joint:"J5",group:"Head"},
+  neck_pitch:{name:"Neck Pitch",joint:"J5",group:"Head"},
+  right_shoulder_pitch:{name:"R Shoulder Pitch",joint:"J1",group:"Right Arm"},
+  right_shoulder_roll:{name:"R Shoulder Roll",joint:"J2",group:"Right Arm"},
+  right_shoulder_yaw:{name:"R Shoulder Yaw",joint:"J3",group:"Right Arm"},
+  right_elbow_pitch:{name:"R Elbow Pitch",joint:"J4",group:"Right Arm"},
+  right_wrist_yaw:{name:"R Wrist Yaw",joint:"J5",group:"Right Arm"},
+  right_wrist_roll:{name:"R Wrist Roll",joint:"J6",group:"Right Arm"},
+  right_gripper_yaw:{name:"R Gripper Yaw",joint:"J7",group:"Right Arm"},
+  left_shoulder_pitch:{name:"L Shoulder Pitch",joint:"J1",group:"Left Arm"},
+  left_shoulder_roll:{name:"L Shoulder Roll",joint:"J2",group:"Left Arm"},
+  left_shoulder_yaw:{name:"L Shoulder Yaw",joint:"J3",group:"Left Arm"},
+  left_elbow_pitch:{name:"L Elbow Pitch",joint:"J4",group:"Left Arm"},
+  left_wrist_yaw:{name:"L Wrist Yaw",joint:"J5",group:"Left Arm"},
+  left_wrist_roll:{name:"L Wrist Roll",joint:"J6",group:"Left Arm"},
+  left_gripper_yaw:{name:"L Gripper Yaw",joint:"J7",group:"Left Arm"},
+  spine_yaw:{name:"Spine Yaw",joint:"L1",group:"Pelvis"},
+  right_hip_roll:{name:"R Hip Roll",joint:"L1",group:"Right Hip"},
+  right_hip_yaw:{name:"R Hip Yaw",joint:"L2",group:"Right Hip"},
+  left_hip_roll:{name:"L Hip Roll",joint:"L1",group:"Left Hip"},
+  left_hip_yaw:{name:"L Hip Yaw",joint:"L2",group:"Left Hip"},
+  right_hip_pitch:{name:"R Hip Pitch",joint:"L3",group:"Right Leg"},
+  right_knee_pitch:{name:"R Knee Pitch",joint:"L3",group:"Right Leg"},
+  right_ankle_upper:{name:"R Ankle Upper",joint:"L4",group:"Right Leg"},
+  right_ankle_lower:{name:"R Ankle Lower",joint:"L4",group:"Right Leg"},
+  left_hip_pitch:{name:"L Hip Pitch",joint:"L3",group:"Left Leg"},
+  left_knee_pitch:{name:"L Knee Pitch",joint:"L3",group:"Left Leg"},
+  left_ankle_upper:{name:"L Ankle Upper",joint:"L4",group:"Left Leg"},
+  left_ankle_lower:{name:"L Ankle Lower",joint:"L4",group:"Left Leg"},
+};
+
+const GROUP_ORDER=["Head","Left Arm","Right Arm","Pelvis","Left Hip","Right Hip","Left Leg","Right Leg"];
+const PAIRS=[["Left Arm","Right Arm"],["Left Hip","Right Hip"],["Left Leg","Right Leg"]];
+const CENTERED=new Set(["Head","Pelvis"]);
+const DETAIL_TABS=["Overview","Actuators","EtherCAT","Temperatures"];
+
+// Symmetric actuator pairs for current comparison in stand-prep
+const SYMMETRIC_PAIRS = [
+  ["left_shoulder_pitch","right_shoulder_pitch"],
+  ["left_shoulder_roll","right_shoulder_roll"],
+  ["left_shoulder_yaw","right_shoulder_yaw"],
+  ["left_elbow_pitch","right_elbow_pitch"],
+  ["left_wrist_yaw","right_wrist_yaw"],
+  ["left_wrist_roll","right_wrist_roll"],
+  ["left_gripper_yaw","right_gripper_yaw"],
+  ["left_hip_roll","right_hip_roll"],
+  ["left_hip_yaw","right_hip_yaw"],
+  ["left_hip_pitch","right_hip_pitch"],
+  ["left_knee_pitch","right_knee_pitch"],
+  ["left_ankle_upper","right_ankle_upper"],
+  ["left_ankle_lower","right_ankle_lower"],
+];
+
+// ── Fleet state ───────────────────────────────────────────────
+let fleet;
+try { fleet = JSON.parse(localStorage.getItem("phantom_fleet")); } catch(e) {}
+if (!fleet || !fleet.length) fleet = [
+  {name:"mk11000008", host:"mk11000008"},
+  {name:"mk11000007", host:"100.112.116.80"},
+];
+// Always ensure demo robot is present
+if (!fleet.find(r => r.host === "demo")) fleet.push({name:"DEMO-001", host:"demo"});
+const robotState = {}; // keyed by host
+let currentView = "fleet"; // "fleet" or "detail"
+let selectedHost = null;
+let detailTab = 0;
+const openSections = new Set();
+const openIssues = new Set();
+let showAddModal = false;
+
+function saveFleet() {
+  try { localStorage.setItem("phantom_fleet", JSON.stringify(fleet)); } catch(e) {}
+}
+
+function ensureRobotState(host) {
+  if (!robotState[host]) {
+    robotState[host] = {
+      diag: null, actuators: {}, slaves: [],
+      connected: false, lastTick: null,
+      mdHistory: [], mdRate: 0
+    };
+  }
+  return robotState[host];
+}
+
+// ── Demo robot ────────────────────────────────────────────────
+const DEMO_HOST = "demo";
+let demoTick = 0;
+
+function generateDemoData() {
+  demoTick++;
+  const rnd = (a,b) => +(Math.random()*(b-a)+a).toFixed(4);
+  const motors = {};
+  Object.keys(ACTUATOR_META).forEach(key => {
+    const base = rnd(-5,5);
+    const isHot = key === "right_knee_pitch";
+    const isBad = key === "left_hip_yaw";
+    const isEncWarn = key === "right_elbow_pitch";
+    const isCurrentHigh = key === "left_hip_roll";
+    const isPosErr = key === "left_wrist_yaw";
+    motors[key] = {
+      measuredCurrent: isCurrentHigh ? rnd(4.5,5.5) : rnd(0.01,0.8),
+      measuredPosition: base,
+      desiredPosition: isPosErr ? base + rnd(3.0,3.5) : base + rnd(-0.3,0.3),
+      measuredVelocity: rnd(-0.3,0.3),
+      busVoltage: rnd(51.0,52.5),
+      temperature: isBad ? 462.3 : isHot ? rnd(75,82) : rnd(28,55),
+      silTime: rnd(1000,3000),
+      inputEncoderState: isEncWarn ? "warning" : "ok",
+      outputEncoderState: "ok",
+      lostLinkCounter0: 0,
+      lostLinkCounter1: 0,
+      ecatState: "OP"
+    };
+  });
+  // Make right_hip_roll draw less than left to show imbalance
+  motors.right_hip_roll.measuredCurrent = rnd(0.5,1.2);
+
+  return {
+    connected: true,
+    status: "warning",
+    datagramLost: 0,
+    missedDeadlines: 31 + Math.floor(demoTick * 0.02),
+    workingCounterMismatch: 0,
+    lastWCExpected: 150,
+    lastWCActual: 150,
+    lastCycleDurationNs: 2000000 + Math.floor(rnd(-500,500)),
+    jitterEstimateNs: Math.floor(rnd(50,150)),
+    lastEtherCATTransactionTimeNs: Math.floor(rnd(700000,900000)),
+    dcOffsetErrorNs: Math.floor(rnd(-100,100)),
+    yoTime: +(demoTick * 0.8).toFixed(3),
+    highLevelControllerState: "STAND_PREP",
+    fullRobotMasterGain: 1.0,
+    timing: {
+      ethercatThreadTotalTimeNs: 921532,
+      lastIdleTimeNs: 1077014,
+      ethercatThreadDoControlTimeNs: 500000,
+      lastEtherCATReadTimeNs: 400000,
+      lastEtherCATWriteTimeNs: 388000,
+      yoVariableServerUpdateTimeNs: 48258,
+      doReportingTimeNs: 40682,
+      outputProcessorTimeNs: 30000,
+      barrierSchedulerTimeNs: 10000
+    },
+    controller: {time:0,tick:0,timerCurrentS:0,timerMaxS:0,dtMs:2.0,executionMs:0.2,realtimeRate:1.0,ticksBehindScheduled:0},
+    estimator: {tick:0,timerCurrentS:0,timerMaxS:0,dtMs:0,executionMs:0,realtimeRate:0,ticksBehindScheduled:0},
+    walking: {currentCoMHeightM:0,desiredCoMHeightM:0},
+    motors,
+    slavesInOP: 52,
+    totalSlaves: 52
+  };
+}
+
+// ── Polling ───────────────────────────────────────────────────
+let polling = false;
+
+async function pollRobot(host) {
+  // Demo robot — generate fake data locally
+  if (host === DEMO_HOST) {
+    const rs = ensureRobotState(host);
+    const d = generateDemoData();
+    rs.diag = d;
+    rs.actuators = d.motors;
+    rs.mdHistory.push({ts: Date.now(), val: d.missedDeadlines || 0});
+    if (rs.mdHistory.length > MD_HISTORY_SIZE) rs.mdHistory.shift();
+    if (rs.mdHistory.length >= 2) {
+      const oldest = rs.mdHistory[0], newest = rs.mdHistory[rs.mdHistory.length - 1];
+      const dtSec = (newest.ts - oldest.ts) / 1000;
+      rs.mdRate = dtSec > 0 ? (newest.val - oldest.val) / dtSec : 0;
+    }
+    rs.connected = true;
+    rs.lastTick = new Date().toLocaleTimeString();
+    return;
+  }
+  const rs = ensureRobotState(host);
+  // Back off polling for offline robots — retry every 5s instead of 800ms
+  if (!rs.connected && rs.lastAttempt && Date.now() - rs.lastAttempt < 5000) return;
+  rs.lastAttempt = Date.now();
+  const base = `http://${host}:5050`;
+  try {
+    const dRes = await fetch(`${base}/api/diagnostics`, {signal: AbortSignal.timeout(4000)});
+    if (!dRes.ok) { rs.connected = false; return; }
+    const d = await dRes.json();
+    if (!d || !d.motors) { rs.connected = false; return; }
+    rs.diag = d;
+    rs.actuators = d.motors;
+    // MD rate
+    rs.mdHistory.push({ts: Date.now(), val: d.missedDeadlines || 0});
+    if (rs.mdHistory.length > MD_HISTORY_SIZE) rs.mdHistory.shift();
+    if (rs.mdHistory.length >= 2) {
+      const oldest = rs.mdHistory[0], newest = rs.mdHistory[rs.mdHistory.length - 1];
+      const dtSec = (newest.ts - oldest.ts) / 1000;
+      rs.mdRate = dtSec > 0 ? (newest.val - oldest.val) / dtSec : 0;
+    }
+    rs.connected = true;
+    rs.lastTick = new Date().toLocaleTimeString();
+  } catch(e) {
+    rs.connected = false;
+  }
+}
+
+async function pollAll() {
+  if (polling) return; // prevent overlapping polls
+  polling = true;
+  try {
+    await Promise.all(fleet.map(r => pollRobot(r.host)));
+    render();
+  } finally {
+    polling = false;
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────
+window.onload = () => {
+  pollAll();
+  setInterval(pollAll, POLL_MS);
+};
+
+// ── Helpers ───────────────────────────────────────────────────
+function encBad(v) { return v === "error" || v === "warning"; }
+function encWarn(v) { return v === "warning"; }
+function encErr(v) { return v === "error"; }
+
+function actStatus(a) {
+  if (!a.ecatState || a.ecatState === "DISCONNECTED" || a.ecatState === "INIT") return "unknown";
+  const t = a.temperature;
+  if (t != null && (t < 0 || t > 450)) return "bad";
+  if (t != null && t > 90) return "error";
+  if (encErr(a.inputEncoderState) || encErr(a.outputEncoderState)) return "error";
+  if (t != null && t > 70) return "warn";
+  if (encWarn(a.inputEncoderState) || encWarn(a.outputEncoderState)) return "warn";
+  if (a.ecatState !== "OP") return "warn";
+  return "ok";
+}
+
+function robotOverall(rs) {
+  if (!rs.diag) return "off";
+  const d = rs.diag, acts = rs.actuators;
+  const statuses = Object.entries(ACTUATOR_META).map(([key]) => actStatus(acts[key] || {}));
+  const errCount = statuses.filter(s => s === "error").length; // bad sensors don't count
+  const warnCount = statuses.filter(s => s === "warn" || s === "bad").length;
+  const mdClimbing = rs.mdRate > 1;
+  const allOp = d.slavesInOP === d.totalSlaves;
+  if (!allOp || d.datagramLost > 1 || d.workingCounterMismatch > 5 || errCount > 0) return "error";
+  if (!mdClimbing && d.datagramLost === 0 && d.workingCounterMismatch === 0 && warnCount === 0) return "ok";
+  return "warn";
+}
+
+function issueCount(rs) {
+  if (!rs.diag) return 0;
+  const acts = rs.actuators;
+  const statuses = Object.entries(ACTUATOR_META).map(([key]) => actStatus(acts[key] || {}));
+  return statuses.filter(s => s !== "ok" && s !== "unknown").length;
+}
+
+function svgGauge(value,max,unit,color,decimals=0){
+  const num = typeof value === "number" ? value : 0;
+  const pct=Math.max(Math.min(num/max,1),0),r=28,cx=36,cy=36,circ=2*Math.PI*r;
+  const dash=pct*circ,gap=circ;
+  const display = typeof value === "number" ? value.toFixed(decimals) : value;
+  return `<svg width="72" height="72" viewBox="0 0 72 72">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#ffffff10" stroke-width="6"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${pct>0?color:'#ffffff10'}" stroke-width="6"
+      stroke-dasharray="${dash} ${gap}" stroke-linecap="round" transform="rotate(-90 36 36)"/>
+    <text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="middle"
+      fill="${pct>0?'white':'#555'}" font-size="${String(display).length>4?'8':'10'}" font-weight="bold">${display}${unit}</text>
+  </svg>`;
+}
+
+function tempColor(t){if(t<0||t>450)return"#b57bee";return t>90?"#ef6461":t>70?"#f0b429":"#4ade80"}
+function currColor(c){return c>7?"#ef6461":c>5?"#f0b429":"#38bdf8"}
+
+function buildSection(label,content,centered){
+  const id="sec-"+label.replace(/\s+/g,"-").toLowerCase();
+  if(!openSections.has("_init_"+id)){openSections.add(id);openSections.add("_init_"+id);}
+  const open=openSections.has(id);
+  return `<div class="section">
+    <div class="section-header" onclick="toggleSection('${id}')">
+      <span class="section-title${centered?" centered":""}">${label}</span>
+      <span class="section-chevron" id="chev-${id}">${open?"▼":"▶"}</span>
+    </div>
+    <div class="section-body${open?" open":""}" id="${id}">${content}</div>
+  </div>`;
+}
+
+function toggleSection(id){
+  if(openSections.has(id))openSections.delete(id);else openSections.add(id);
+  const body=document.getElementById(id),chev=document.getElementById("chev-"+id);
+  const open=openSections.has(id);
+  body.classList.toggle("open",open);chev.textContent=open?"▼":"▶";
+}
+
+function toggleIssue(id){
+  if(openIssues.has(id))openIssues.delete(id);else openIssues.add(id);
+  const el=document.getElementById(id),chev=document.getElementById("chev-"+id);
+  if(!el)return;const open=openIssues.has(id);
+  el.style.display=open?"block":"none";if(chev)chev.textContent=open?"▼":"▶";
+}
+
+// ── Fleet view ────────────────────────────────────────────────
+function renderFleet() {
+  const cards = fleet.map(r => {
+    const rs = ensureRobotState(r.host);
+    const overall = rs.connected ? robotOverall(rs) : "off";
+    const d = rs.diag;
+    const ctrlState = d && d.highLevelControllerState ? d.highLevelControllerState : null;
+    const issues = issueCount(rs);
+    const slavesOp = d ? `${d.slavesInOP}/${d.totalSlaves}` : "—";
+    const dgLost = d ? d.datagramLost : "—";
+    const fleetGain = d && d.fullRobotMasterGain != null ? d.fullRobotMasterGain : null;
+
+    return `<div class="robot-card ${overall}" onclick="openRobot('${r.host}')">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div>
+          <div class="robot-name">${r.name}</div>
+          <div class="robot-host">${r.host}:5050</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          ${ctrlState?`<span class="ctrl-state ${ctrlState}">${ctrlState.replace(/_/g," ")}</span>`:""}
+          <span class="conn-pill ${rs.connected?"live":"off"}"><span class="dot ${rs.connected?"ok":"unknown"}"></span> ${rs.connected?"Live":"Offline"}</span>
+        </div>
+      </div>
+      <div class="robot-stats">
+        <div class="robot-stat"><div class="val" style="color:${overall==="error"?"#ef6461":overall==="warn"?"#f0b429":"#4ade80"}">${overall==="off"?"—":overall.toUpperCase()}</div><div class="lbl">Status</div></div>
+        <div class="robot-stat"><div class="val">${slavesOp}</div><div class="lbl">Slaves OP</div></div>
+        <div class="robot-stat"><div class="val" style="color:${d&&d.datagramLost>1?"#ef6461":"#fff"}">${dgLost}</div><div class="lbl">DG Lost</div></div>
+        <div class="robot-stat"><div class="val" style="color:${issues>0?"#ef6461":"#4ade80"}">${issues}</div><div class="lbl">Issues</div></div>
+        ${fleetGain!=null?`<div class="robot-stat"><div class="val" style="color:${fleetGain>=1?"#4ade80":fleetGain>0?"#f0b429":"#555"}">${fleetGain.toFixed(2)}</div><div class="lbl">Gain</div></div>`:""}
+        ${rs.lastTick?`<div class="robot-stat"><div class="val" style="font-size:.75rem;color:#555d73">${rs.lastTick}</div><div class="lbl">Updated</div></div>`:""}
+      </div>
+    </div>`;
+  }).join("");
+
+  const modal = showAddModal ? `<div class="modal-overlay" onclick="closeAddModal(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h2>Add Robot</h2>
+      <input id="add-name" type="text" placeholder="Display name (e.g. mk11000009)"/>
+      <input id="add-host" type="text" placeholder="Tailscale hostname or IP"/>
+      <div class="modal-btns">
+        <button onclick="showAddModal=false;render()">Cancel</button>
+        <button class="primary" onclick="addRobot()">Add</button>
+      </div>
+    </div>
+  </div>` : "";
+
+  return `
+    <div style="display:flex;align-items:center;margin-bottom:20px">
+      <img src="assets/logo.png" alt="Foundation" style="height:28px;opacity:.9">
+      <div style="flex:1;text-align:center">
+        <h1>Phantom Diagnostics</h1>
+        <div class="sub">${fleet.length} robot(s) · ${fleet.filter(r=>ensureRobotState(r.host).connected).length} online</div>
+      </div>
+      <div style="width:140px"></div>
+    </div>
+    <div class="fleet-grid">
+      ${cards}
+      <div class="add-robot" onclick="showAddModal=true;render()">
+        <span>+ Add Robot</span>
+      </div>
+    </div>
+    ${modal}`;
+}
+
+function addRobot() {
+  const name = document.getElementById("add-name").value.trim();
+  const host = document.getElementById("add-host").value.trim();
+  if (!host) return;
+  fleet.push({name: name || host, host});
+  saveFleet();
+  showAddModal = false;
+  render();
+}
+
+function closeAddModal(e) {
+  if (e.target.classList.contains("modal-overlay")) { showAddModal = false; render(); }
+}
+
+function removeRobot(host) {
+  const pin = prompt("Enter PIN to remove robot:");
+  if (pin !== "1984") return;
+  fleet = fleet.filter(r => r.host !== host);
+  saveFleet();
+  delete robotState[host];
+  currentView = "fleet";
+  render();
+}
+
+// ── Robot commands ─────────────────────────────────────────────
+let cmdCooldown = false;
+let cmdUnlocked = false;
+
+function unlockCmds() {
+  const pin = prompt("Enter PIN to unlock controls:");
+  if (pin !== "1984") return;
+  cmdUnlocked = true;
+  render();
+}
+
+function lockCmds() {
+  cmdUnlocked = false;
+  render();
+}
+
+async function toggleTempOverride(host) {
+  const rs = ensureRobotState(host);
+  const newVal = rs.tempOverride ? 0.0 : 1.0;
+  const fb = document.getElementById("cmd-feedback");
+  if (fb) { fb.className = "cmd-feedback"; fb.textContent = "Sending..."; }
+  try {
+    const res = await fetch(`http://${host}:5050/api/diagnostics`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({variable: "overrideTemperatureCheck", value: newVal, confirm: "overrideTemperatureCheck"}),
+      signal: AbortSignal.timeout(5000)
+    });
+    const data = await res.json();
+    if (data.ok || (res.ok && !data.error)) {
+      rs.tempOverride = !rs.tempOverride;
+      if (fb) { fb.className = "cmd-feedback ok"; fb.textContent = "Temp override " + (rs.tempOverride ? "ON" : "OFF"); }
+    } else {
+      if (fb) { fb.className = "cmd-feedback err"; fb.textContent = data.error || "Failed"; }
+    }
+  } catch(e) {
+    if (fb) { fb.className = "cmd-feedback err"; fb.textContent = "Error: " + e.message; }
+  }
+  setTimeout(render, 1500);
+}
+
+async function sendCmd(host, variable) {
+  if (cmdCooldown || !cmdUnlocked) return;
+  cmdCooldown = true;
+  const fb = document.getElementById("cmd-feedback");
+  if (fb) { fb.className = "cmd-feedback"; fb.textContent = "Sending..."; }
+  try {
+    const res = await fetch(`http://${host}:5050/api/diagnostics`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({variable, value: 1.0, confirm: variable}),
+      signal: AbortSignal.timeout(5000)
+    });
+    const data = await res.json();
+    if (data.ok || (res.ok && !data.error)) {
+      if (fb) { fb.className = "cmd-feedback ok"; fb.textContent = variable + " sent"; }
+    } else {
+      if (fb) { fb.className = "cmd-feedback err"; fb.textContent = data.error || "Failed"; }
+    }
+  } catch(e) {
+    const fb2 = document.getElementById("cmd-feedback");
+    if (fb2) { fb2.className = "cmd-feedback err"; fb2.textContent = "Error: " + e.message; }
+    console.error("sendCmd failed:", variable, e);
+  } finally {
+    setTimeout(() => { cmdCooldown = false; render(); }, 2000);
+  }
+}
+
+function openRobot(host) {
+  if (selectedHost === host) { currentView = "detail"; render(); return; }
+  const pin = prompt("Enter PIN to switch robot:");
+  if (pin !== "1984") return;
+  selectedHost = host;
+  currentView = "detail";
+  detailTab = 0;
+  render();
+}
+
+// ── Detail view (single robot) ────────────────────────────────
+function renderDetail() {
+  const r = fleet.find(r => r.host === selectedHost);
+  const rs = ensureRobotState(selectedHost);
+  if (!r) { currentView = "fleet"; return renderFleet(); }
+
+  const d = rs.diag;
+  const ctrlState = d && d.highLevelControllerState ? d.highLevelControllerState : "—";
+  const ctrlCls = d && d.highLevelControllerState ? d.highLevelControllerState : "offline";
+  const gain = d && d.fullRobotMasterGain != null ? d.fullRobotMasterGain : 0;
+  const tempOverride = !!(rs.tempOverride);
+
+  const header = `
+  <div style="display:flex;align-items:center;gap:24px;margin-bottom:12px">
+    <img src="assets/logo.png" alt="Foundation" style="height:24px;opacity:.9">
+    <button class="back-btn" onclick="currentView='fleet';render()">← Fleet</button>
+    <div style="flex:1"></div>
+    <span class="conn-pill ${rs.connected?"live":"off"}"><span class="dot ${rs.connected?"ok":"unknown"}"></span> ${rs.connected?"Live":"Offline"}</span>
+    <span class="ticker">${rs.lastTick||""}</span>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h1>${r.name}</h1>
+      <span class="sub" style="margin:0">${r.host}:5050</span>
+      <span class="ctrl-state ${ctrlCls}">${ctrlState.replace(/_/g," ")}</span>
+      ${d?`<span style="font-size:.75rem;font-weight:700;font-family:monospace;color:${gain>=1?"#4ade80":gain>0?"#f0b429":"#555d73"}">GAIN ${gain.toFixed(2)}</span>`:""}
+    </div>
+    <div class="cmd-bar">
+      ${cmdUnlocked ? `
+        <button class="cmd-btn start" onclick="sendCmd('${r.host}','startPhantom')">Start</button>
+        <button class="cmd-btn stop" onclick="sendCmd('${r.host}','stopPhantom')">Stop</button>
+        <button class="cmd-btn enable" onclick="sendCmd('${r.host}','enableMotorControllers')">Enable Motors</button>
+        <div class="toggle-wrap">
+          <button class="toggle ${tempOverride?"on":""}" onclick="toggleTempOverride('${r.host}')"></button>
+          <span style="color:${tempOverride?"#ef6461":"#555d73"}">Temp Override ${tempOverride?"ON":"OFF"}</span>
+        </div>
+        <button class="back-btn" onclick="lockCmds()" style="font-size:.7rem">Lock</button>
+        <span id="cmd-feedback"></span>
+      ` : `
+        <button class="back-btn" onclick="unlockCmds()">Unlock Controls</button>
+      `}
+      <button class="back-btn" style="color:var(--err);border-color:rgba(239,100,97,.25);font-size:.75rem" onclick="removeRobot('${r.host}')">Remove</button>
+    </div>
+  </div>`;
+
+  if (!d) return header + '<div style="color:#555;text-align:center;padding:40px">Waiting for data...</div>';
+
+  const tabs = `<div class="tabs">${DETAIL_TABS.map((t,i) =>
+    `<button class="tab${i===detailTab?" active":""}" onclick="detailTab=${i};render()">${t}</button>`
+  ).join("")}</div>`;
+
+  let panel = "";
+  if (detailTab === 0) panel = renderOverview(rs);
+  else if (detailTab === 1) panel = renderActuators(rs);
+  else if (detailTab === 2) panel = renderEtherCAT(rs);
+  else if (detailTab === 3) panel = renderTemperatures(rs);
+
+  return header + tabs + panel;
+}
+
+// ── Overview ──────────────────────────────────────────────────
+function renderOverview(rs) {
+  const d = rs.diag, acts = rs.actuators, slaves = rs.slaves;
+  const statuses = Object.entries(ACTUATOR_META).map(([key]) => actStatus(acts[key] || {}));
+  const okCount = statuses.filter(s => s === "ok").length;
+  const badCount = statuses.filter(s => s === "bad").length;
+  const warnCount = statuses.filter(s => s === "warn").length;
+  const errCount = statuses.filter(s => s === "error").length;
+  const mdClimbing = rs.mdRate > 1;
+  const allOp = d.slavesInOP === d.totalSlaves;
+  const overall = robotOverall(rs);
+
+  // Issues
+  const issues = [];
+  const ecatDetails = [];
+  if (!allOp) ecatDetails.push(`Slaves in OP: ${d.slavesInOP}/${d.totalSlaves}`);
+  if (d.datagramLost > 0) ecatDetails.push(`Datagrams lost: ${d.datagramLost}`);
+  if (mdClimbing) ecatDetails.push(`Missed deadlines climbing: ${d.missedDeadlines} (+${rs.mdRate.toFixed(1)}/s)`);
+  if (d.workingCounterMismatch > 0) ecatDetails.push(`WC mismatches: ${d.workingCounterMismatch}`);
+  if (ecatDetails.length) {
+    const ecatSev = (!allOp || d.datagramLost > 1 || d.workingCounterMismatch > 5) ? "error" : "warn";
+    issues.push({s:ecatSev, label:"EtherCAT Bus", summary:`${ecatDetails.length} issue(s)`, details:ecatDetails});
+  }
+
+  Object.entries(ACTUATOR_META).forEach(([key, meta]) => {
+    const a = acts[key] || {};
+    const s = actStatus(a);
+    if (s === "ok" || s === "unknown") return;
+    const t = a.temperature;
+    const reasons = [];
+    if (t != null && (t < 0 || t > 450)) reasons.push("Temperature: BAD SENSOR (" + t.toFixed(1) + "°C)");
+    else if (t != null && t > 90) reasons.push("Temperature: " + t.toFixed(1) + "°C (critical)");
+    else if (t != null && t > 70) reasons.push("Temperature: " + t.toFixed(1) + "°C (elevated)");
+    if (encBad(a.inputEncoderState)) reasons.push("Encoder IN: " + a.inputEncoderState.toUpperCase());
+    if (encBad(a.outputEncoderState)) reasons.push("Encoder OUT: " + a.outputEncoderState.toUpperCase());
+    if (a.ecatState && a.ecatState !== "OP") reasons.push("EtherCAT State: " + a.ecatState);
+    // Always include these for context
+    const details = [...reasons];
+    if (t != null && !reasons.some(r => r.startsWith("Temperature"))) details.push("Temperature: " + t.toFixed(1) + "°C");
+    if (a.measuredCurrent != null) details.push("Current: " + a.measuredCurrent.toFixed(2) + " A");
+    if (a.busVoltage != null) details.push("Voltage: " + a.busVoltage.toFixed(1) + " V");
+    if (a.measuredPosition != null) details.push("Position: " + a.measuredPosition.toFixed(3) + " rad");
+    if (a.desiredPosition != null) details.push("Desired: " + a.desiredPosition.toFixed(3) + " rad");
+    const summary = reasons.length > 0 ? reasons[0] : "Status: " + s.toUpperCase();
+    issues.push({s, label: meta.name, group: meta.group, joint: meta.joint, summary, details});
+  });
+
+  (slaves || []).forEach(sl => {
+    if (sl.lostLinkCounter0 > 0 || sl.lostLinkCounter1 > 0)
+      issues.push({s:"warn", label: sl.name, summary:"Lost link counters", details:[`Port 0: ${sl.lostLinkCounter0||0} lost`, `Port 1: ${sl.lostLinkCounter1||0} lost`]});
+  });
+
+  // Gain check — STAND_PREP and EXTERNAL expect gain 1.0
+  const ctrlSt = d.highLevelControllerState || "";
+  const gainExpected = ctrlSt === "STAND_PREP" || ctrlSt === "EXTERNAL" || ctrlSt === "STANDING" || ctrlSt === "WALKING";
+  const gainShouldBeZero = ctrlSt === "DO_NOTHING_BEHAVIOR";
+  const curGain = d.fullRobotMasterGain != null ? d.fullRobotMasterGain : null;
+  if (gainExpected && curGain != null && curGain < 1.0) {
+    issues.push({s:"error", label:"Master Gain Low", summary:`Gain is ${curGain.toFixed(2)} — expected 1.0 in ${ctrlSt}`,
+      details:[`Current gain: ${curGain.toFixed(4)}`, `Controller state: ${ctrlSt}`, `Gain should be 1.0 in this state`]});
+  }
+  if (gainShouldBeZero && curGain != null && curGain > 0) {
+    issues.push({s:"warn", label:"Gain Not Zero", summary:`Gain is ${curGain.toFixed(2)} — expected 0 in DO_NOTHING`,
+      details:[`Current gain: ${curGain.toFixed(4)}`, `Controller state: ${ctrlSt}`, `Gain should be 0 in DO_NOTHING`]});
+  }
+
+  // Stand-prep checks — only when hanging (no load)
+  const isStandPrep = ctrlSt === "STAND_PREP";
+  if (isStandPrep) {
+    // Position tracking: flag if measured vs desired off by >2.5 rad
+    Object.entries(ACTUATOR_META).forEach(([key, meta]) => {
+      const a = acts[key] || {};
+      if (a.measuredPosition == null || a.desiredPosition == null) return;
+      const posDiff = Math.abs(a.measuredPosition - a.desiredPosition);
+      if (posDiff > 2.5) {
+        issues.push({s:"warn", label: meta.name, group: meta.group, joint: meta.joint,
+          summary: `Position error: ${posDiff.toFixed(2)} rad`,
+          details: [
+            `Measured: ${a.measuredPosition.toFixed(3)} rad`,
+            `Desired: ${a.desiredPosition.toFixed(3)} rad`,
+            `Difference: ${posDiff.toFixed(3)} rad (threshold: 2.5 rad)`,
+          ]});
+      }
+    });
+    // Symmetric current comparison: flag if L/R pair differs by >2.5A
+    SYMMETRIC_PAIRS.forEach(([lKey, rKey]) => {
+      const lAct = acts[lKey] || {}, rAct = acts[rKey] || {};
+      if (lAct.measuredCurrent == null || rAct.measuredCurrent == null) return;
+      const lCur = Math.abs(lAct.measuredCurrent), rCur = Math.abs(rAct.measuredCurrent);
+      const diff = Math.abs(lCur - rCur);
+      if (diff > 2.5) {
+        const lMeta = ACTUATOR_META[lKey], rMeta = ACTUATOR_META[rKey];
+        const higher = lCur > rCur ? lMeta.name : rMeta.name;
+        issues.push({s:"warn", label: `${lMeta.name} / ${rMeta.name}`, group: lMeta.group + " vs " + rMeta.group,
+          summary: `Current imbalance: ${diff.toFixed(2)}A (${higher} drawing more)`,
+          details: [
+            `${lMeta.name}: ${lCur.toFixed(2)} A`,
+            `${rMeta.name}: ${rCur.toFixed(2)} A`,
+            `Difference: ${diff.toFixed(2)} A (threshold: 2.5 A)`,
+            `Robot is in stand-prep / hanging — load should be symmetric`,
+          ]});
+      }
+    });
+  }
+
+  const issueHtml = issues.length ? `<div class="issues-title">Active Issues (${issues.length})</div>${issues.map(issue => {
+    const id = "issue-" + issue.label.replace(/\s+/g, "-").toLowerCase();
+    const isOpen = openIssues.has(id);
+    return `<div class="card ${issue.s}" style="cursor:pointer;margin-bottom:6px" onclick="toggleIssue('${id}')">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div class="card-title">
+          <div class="dot ${issue.s}"></div>
+          ${issue.joint?'<span class="joint-tag">'+issue.joint+'</span>':""}
+          <span class="name">${issue.label}</span>
+          ${issue.group?'<span class="motor-id">'+issue.group+'</span>':""}
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="badge ${issue.s}">${issue.s==="bad"?"BAD SENSOR":issue.s.toUpperCase()}</span>
+          <span style="font-size:.7rem;color:#555d73" id="chev-${id}">${isOpen?"▼":"▶"}</span>
+        </div>
+      </div>
+      <div style="font-size:.75rem;color:#888;margin-top:4px">${issue.summary}</div>
+      <div id="${id}" style="display:${isOpen?"block":"none"};margin-top:10px;padding-top:10px;border-top:1px solid #1a1a1a">
+        ${issue.details.map(d=>'<div style="font-size:.75rem;color:#aaa;padding:3px 0;padding-left:16px">'+d+'</div>').join("")}
+      </div>
+    </div>`;
+  }).join("")}` : "";
+
+  return `
+    <div class="status-banner ${overall}">
+      <div class="status-dot-lg ${overall}"></div>
+      <div>
+        <div class="status-text ${overall}">System Status: ${overall.toUpperCase()}</div>
+        <div class="status-sub">${errCount} error(s) · ${warnCount} warning(s)${badCount?` · ${badCount} bad sensor(s)`:""} · ${okCount} nominal · ${d.slavesInOP}/${d.totalSlaves} slaves OP</div>
+      </div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-label">Actuators</div><div class="stat-value">${Object.keys(ACTUATOR_META).length}</div><div class="stat-sub">${errCount+warnCount+badCount} issue(s)</div></div>
+      <div class="stat-card"><div class="stat-label">Slaves in OP</div><div class="stat-value">${d.slavesInOP} / ${d.totalSlaves}</div><div class="stat-sub">${allOp?"All operational":"Issues detected"}</div></div>
+      <div class="stat-card"><div class="stat-label">Datagrams Lost</div><div class="stat-value" style="color:${d.datagramLost>1?"#ef6461":d.datagramLost>0?"#f0b429":"#4ade80"}">${d.datagramLost}</div><div class="stat-sub">${d.datagramLost>1?"FAULT":"WC mismatch: "+d.workingCounterMismatch}</div></div>
+      <div class="stat-card"><div class="stat-label">Missed Deadlines</div><div class="stat-value" style="color:${mdClimbing?"#ef6461":"#fff"}">${d.missedDeadlines}</div><div class="stat-sub">${mdClimbing?"+"+rs.mdRate.toFixed(1)+"/s":"stable"}</div></div>
+    </div>
+    ${issueHtml}`;
+}
+
+// ── Actuators ─────────────────────────────────────────────────
+function motorCard(key, meta, a) {
+  const s = actStatus(a);
+  const t = a.temperature, cur = a.measuredCurrent, v = a.busVoltage;
+  const pos = a.measuredPosition, dpos = a.desiredPosition;
+  const ecatCls = (a.ecatState||"DISCONNECTED").replace(/[_\s]/g,"");
+  const encCls = e => e==="error"?"error":e==="warn"||e==="warning"?"warn":"ok";
+  const encLabel = e => e ? e.toUpperCase() : "OK";
+  const fmt = (v,d) => v!=null ? v.toFixed(d) : "—";
+  const badSensor = t!=null&&(t<0||t>450);
+  const tempDisp = badSensor?"BAD":(t!=null?Math.round(t):"—");
+  const tempUnit = badSensor?"":"°C";
+  return `<div class="card ${s}">
+    <div class="card-header">
+      <div class="card-title">
+        <div class="dot ${s}"></div>
+        <span class="joint-tag">${meta.joint}</span>
+        <span class="name">${meta.name}</span>
+        <span class="ecat-tag ${ecatCls}">${a.ecatState||"—"}</span>
+      </div>
+      <span class="badge ${s}">${s==="bad"?"BAD SENSOR":s.toUpperCase()}</span>
+    </div>
+    <div class="gauges">
+      <div class="gauge-wrap">${svgGauge(badSensor?"!":t!=null?t:0,120,tempUnit,tempColor(t||0),1)}<span class="gauge-label">Temp</span></div>
+      <div class="gauge-wrap">${svgGauge(v!=null?v:0,60,"V","#b57bee",1)}<span class="gauge-label">Voltage</span></div>
+      <div class="gauge-wrap">${svgGauge(cur!=null?cur:0,10,"A",currColor(cur||0),2)}<span class="gauge-label">Current</span></div>
+      <div class="pos-block">
+        <span class="pos-val">${fmt(pos,1)}°</span>
+        <span class="pos-lbl">Position</span>
+        <span class="pos-val" style="font-size:.85rem;color:#888;margin-top:4px">${fmt(dpos,1)}°</span>
+        <span class="pos-lbl">Desired</span>
+      </div>
+    </div>
+    <div class="enc-row">
+      <span class="enc-tag ${encCls(a.inputEncoderState)}">ENC IN: ${encLabel(a.inputEncoderState)}</span>
+      <span class="enc-tag ${encCls(a.outputEncoderState)}">ENC OUT: ${encLabel(a.outputEncoderState)}</span>
+    </div>
+  </div>`;
+}
+
+function buildRows(grouped){
+  const rendered=new Set(),rows=[];
+  GROUP_ORDER.forEach(grp=>{
+    if(rendered.has(grp)||!grouped[grp])return;
+    const pair=PAIRS.find(p=>p.includes(grp)&&p.every(g=>grouped[g]));
+    if(pair){pair.forEach(g=>rendered.add(g));rows.push({type:"pair",pair});}
+    else{rendered.add(grp);rows.push({type:"single",grp});}
+  });return rows;
+}
+
+function renderActuators(rs) {
+  const acts = rs.actuators;
+  const grouped = {};
+  Object.entries(ACTUATOR_META).forEach(([key, meta]) => {
+    const a = acts[key] || {};
+    if (!grouped[meta.group]) grouped[meta.group] = [];
+    grouped[meta.group].push({key, meta, a});
+  });
+  return buildRows(grouped).map(row => {
+    if (row.type === "single") {
+      return buildSection(row.grp, grouped[row.grp].map(m => motorCard(m.key,m.meta,m.a)).join(""), CENTERED.has(row.grp));
+    } else {
+      return `<div class="two-col">${row.pair.map(grp =>
+        `<div>${buildSection(grp, grouped[grp].map(m => motorCard(m.key,m.meta,m.a)).join(""), false)}</div>`
+      ).join("")}</div>`;
+    }
+  }).join("");
+}
+
+// ── EtherCAT ──────────────────────────────────────────────────
+function renderEtherCAT(rs) {
+  const d = rs.diag, slaves = rs.slaves;
+  const mdClimbing = rs.mdRate > 1;
+  const ns = v => v!=null?(v/1000).toFixed(1)+" µs":"—";
+  const ecatCard = (label,value,cls) => `<div class="ecat-card ${cls}"><div class="ecat-lbl">${label}</div><div class="ecat-val ${cls||'default'}">${value}</div></div>`;
+  const cards =
+    ecatCard("Slaves in OP",`${d.slavesInOP}/${d.totalSlaves}`,d.slavesInOP===d.totalSlaves?"ok":"alert")+
+    ecatCard("Datagrams Lost",d.datagramLost,d.datagramLost>1?"alert":d.datagramLost>0?"warn":"ok")+
+    ecatCard("Missed Deadlines",d.missedDeadlines+(mdClimbing?" (+"+rs.mdRate.toFixed(1)+"/s)":""),mdClimbing?"alert":"ok")+
+    ecatCard("WC Mismatches",d.workingCounterMismatch,d.workingCounterMismatch>0?"alert":"ok")+
+    ecatCard("WC Expected",d.lastWCExpected??"—","")+
+    ecatCard("WC Actual",d.lastWCActual??"—",d.lastWCExpected!==d.lastWCActual?"warn":"")+
+    ecatCard("Cycle Duration",d.lastCycleDurationNs!=null?(d.lastCycleDurationNs/1e6).toFixed(3)+" ms":"—","")+
+    ecatCard("Jitter",ns(d.jitterEstimateNs),d.jitterEstimateNs>200?"warn":"")+
+    ecatCard("EtherCAT Tx",ns(d.lastEtherCATTransactionTimeNs),"")+
+    ecatCard("DC Offset Error",ns(d.dcOffsetErrorNs),d.dcOffsetErrorNs!=null&&Math.abs(d.dcOffsetErrorNs)>1000?"warn":"");
+  const slaveRows = (slaves||[]).map(s => {
+    const st = s.status||"offline";
+    const ecatCls = (s.state||"DISCONNECTED").replace(/[_\s]/g,"");
+    return `<tr>
+      <td class="mono" style="color:#555d73">${s.alias}</td>
+      <td style="font-weight:600;color:#ddd">${s.name}</td>
+      <td class="mono" style="color:#666">${s.type}</td>
+      <td><span class="ecat-tag ${ecatCls}">${s.state||"—"}</span></td>
+      <td><span class="badge ${st==="ok"?"ok":st==="warning"?"warn":"error"}">${st.toUpperCase()}</span></td>
+      <td class="num" style="color:${s.lostLinkCounter0>0?'#facc15':'#555d73'}">${s.lostLinkCounter0||0}</td>
+      <td class="num" style="color:${s.lostLinkCounter1>0?'#facc15':'#555d73'}">${s.lostLinkCounter1||0}</td>
+    </tr>`;
+  }).join("");
+  return `<div class="ecat-grid">${cards}</div>
+    <div style="margin-top:12px"><div class="issues-title">Slave States</div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Alias</th><th>Name</th><th>Type</th><th>State</th><th>Status</th><th>Lost P0</th><th>Lost P1</th></tr></thead>
+      <tbody>${slaveRows}</tbody>
+    </table></div></div>`;
+}
+
+// ── Temperatures ──────────────────────────────────────────────
+function renderTemperatures(rs) {
+  const acts = rs.actuators;
+  return `<div class="heatmap-grid">${Object.entries(ACTUATOR_META).map(([key,meta])=>{
+    const a=acts[key]||{};const t=a.temperature;
+    if(t==null||!a.ecatState||a.ecatState==="DISCONNECTED")
+      return `<div class="heat-card toff"><div class="heat-name">${meta.name}</div><div class="heat-val toff">—</div></div>`;
+    if(t<0||t>450)
+      return `<div class="heat-card tbad"><div class="heat-name">${meta.name}</div><div class="heat-val tbad">BAD SENSOR</div></div>`;
+    const cls=t>90?"terror":t>70?"twarn":"tok";
+    const barColor=t>90?"#ef6461":t>70?"#f0b429":"#4ade80";
+    const barW=Math.min(t/120*100,100).toFixed(0);
+    return `<div class="heat-card ${cls}">
+      <div class="heat-name">${meta.name}</div>
+      <div class="heat-val ${cls}">${t.toFixed(1)}°C</div>
+      <div class="heat-bar-bg"><div class="heat-bar" style="width:${barW}%;background:${barColor}"></div></div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+// ── Master render ─────────────────────────────────────────────
+function render() {
+  // Don't re-render while modal is open or command is in flight
+  if (showAddModal && document.getElementById("add-host")) return;
+  if (cmdCooldown) return;
+  const app = document.getElementById("app");
+  if (currentView === "fleet") app.innerHTML = renderFleet();
+  else app.innerHTML = renderDetail();
+}
+</script>
+</body>
+</html>
